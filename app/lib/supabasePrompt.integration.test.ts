@@ -79,7 +79,7 @@ describe.skipIf(!runIntegrationTests)("Supabase topic and prompt integration", (
       const entry = createClaudeEntry(schoolDays[0].date);
       return new Response(
         JSON.stringify({
-          content: [{ text: JSON.stringify([entry]) }],
+          content: [{ type: "text", text: JSON.stringify([entry]) }],
           usage: { input_tokens: 1, output_tokens: 1 },
         }),
         { status: 200, headers: { "content-type": "application/json" } },

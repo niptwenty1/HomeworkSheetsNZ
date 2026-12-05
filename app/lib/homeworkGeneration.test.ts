@@ -51,7 +51,7 @@ function claudeResponse(body: unknown, status = 200) {
 
 function successfulClaudeBody(text: string) {
   return {
-    content: [{ text }],
+    content: [{ type: "text", text }],
     usage: {
       input_tokens: 100,
       output_tokens: 40,
@@ -99,7 +99,7 @@ describe("generateWeeklyHomeworkWithUsage", () => {
       cacheReadInputTokens: 25,
       cacheCreationInputTokens: 10,
       billedInputEstimate: 75,
-      model: "claude-3-5-sonnet-latest",
+      model: "claude-sonnet-5-5",
       maxTokens: 6500,
     });
 
@@ -110,7 +110,8 @@ describe("generateWeeklyHomeworkWithUsage", () => {
       .map((part: { text: string }) => part.text)
       .join("\n");
 
-    expect(requestBody.model).toBe("claude-3-5-sonnet-latest");
+    expect(requestBody.model).toBe("claude-sonnet-5-5");
+    expect(requestBody.thinking).toEqual({ type: "between_tools" });
     expect(prompt).toContain("Year level: 5");
     expect(prompt).toContain("Monday 24 August 2026");
     expect(prompt).toContain("Wednesday 26 August 2026");
@@ -132,6 +133,26 @@ describe("generateWeeklyHomeworkWithUsage", () => {
     expect(result.entries).toEqual([entry]);
   });
 
+  it("reads the text block when thinking precedes it", async () => {
+    const entry = createHomeworkEntry(schoolDays[0].date);
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse({
+        ...successfulClaudeBody(JSON.stringify([entry])),
+        content: [
+          { type: "thinking", thinking: "" },
+          { type: "text", text: JSON.stringify([entry]) },
+        ],
+      }),
+    );
+
+    const result = await generateWeeklyHomeworkWithUsage({
+      yearLevel: 3,
+      schoolDays: [schoolDays[0]],
+    });
+
+    expect(result.entries).toEqual([entry]);
+  });
+
   it("uses configured model and token settings", async () => {
     process.env.CLAUDE_MODEL = "test-model";
     process.env.CLAUDE_MAX_TOKENS = "1200";
@@ -147,6 +168,7 @@ describe("generateWeeklyHomeworkWithUsage", () => {
     const requestBody = JSON.parse(String((mockedFetch.mock.calls[0][1] as RequestInit).body));
     expect(requestBody.model).toBe("test-model");
     expect(requestBody.max_tokens).toBe(1200);
+    expect(requestBody.thinking).toBeUndefined();
     expect(result.usage).toMatchObject({ model: "test-model", maxTokens: 1200 });
   });
 
@@ -172,7 +194,7 @@ describe("generateWeeklyHomeworkWithUsage", () => {
 
   it("rejects empty Claude content", async () => {
     mockedFetch.mockResolvedValueOnce(
-      claudeResponse({ content: [{ text: "  " }] }),
+      claudeResponse({ content: [{ type: "text", text: "  " }] }),
     );
 
     await expect(

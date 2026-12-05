@@ -289,7 +289,7 @@ export async function generateWeeklyHomeworkWithUsage({
   }
 
   const maxTokens = getMaxTokens();
-  const model = process.env.CLAUDE_MODEL || "claude-3-5-sonnet-latest";
+  const model = process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
   const promptCachingBeta = getPromptCachingBetaHeader();
 
   console.info("[homeworkGeneration] Claude request start", {
@@ -312,6 +312,7 @@ export async function generateWeeklyHomeworkWithUsage({
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
+      ...(model === "claude-sonnet-5-5" ? { thinking: { type: "between_tools" } } : {}),
       messages: [
         {
           role: "user",
@@ -354,7 +355,7 @@ export async function generateWeeklyHomeworkWithUsage({
   }
 
   const data = await response.json() as {
-    content?: Array<{ text?: string }>;
+    content?: Array<{ type?: string; text?: string }>;
     error?: unknown;
     stop_reason?: string;
     stop_sequence?: string | null;
@@ -374,7 +375,7 @@ export async function generateWeeklyHomeworkWithUsage({
     throw new Error(`Claude API error: ${JSON.stringify(data.error)}`);
   }
 
-  const text = data.content?.[0]?.text?.trim() || "";
+  const text = data.content?.find((block) => block.type === "text")?.text?.trim() || "";
   const inputTokens = Number(data.usage?.input_tokens || 0);
   const outputTokens = Number(data.usage?.output_tokens || 0);
   const cacheReadInputTokens = Number(data.usage?.cache_read_input_tokens || 0);

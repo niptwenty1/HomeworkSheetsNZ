@@ -72,7 +72,8 @@ Set the following in your deployment environment and in `.env` for local testing
 - `COMPLETE_SECRET_KEY` — secret used to sign completion links (used by `app/api/register-completion/route.ts`)
 - `COMPLETION_WEB_APP_URL` — base URL students are redirected to when they click the completion link
 - `CLAUDE_API_KEY` (or `ANTHROPIC_API_KEY`) — Claude / Anthropic API key
-- `CLAUDE_MODEL` and `CLAUDE_MAX_TOKENS` — optional model/tokens settings
+- `CLAUDE_MODEL` — optional model override (defaults to `claude-sonnet-5-5`). If set to a retired model in Vercel, update it or remove it and redeploy; it overrides the default.
+- `CLAUDE_MAX_TOKENS` — optional output token limit
 - `MAX_TOKENS` — fallback token limit if `CLAUDE_MAX_TOKENS` is not set
 - `NEXT_PUBLIC_GA_ID` — optional Google Analytics 4 Measurement ID (e.g. `G-XXXXXXXXXX`)
 
