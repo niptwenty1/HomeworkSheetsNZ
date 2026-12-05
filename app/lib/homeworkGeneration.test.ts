@@ -100,7 +100,7 @@ describe("generateWeeklyHomeworkWithUsage", () => {
       cacheCreationInputTokens: 10,
       billedInputEstimate: 75,
       model: "claude-sonnet-5-5",
-      maxTokens: 6500,
+      maxTokens: 12000,
     });
 
     expect(mockedFetch).toHaveBeenCalledTimes(1);
@@ -200,6 +200,17 @@ describe("generateWeeklyHomeworkWithUsage", () => {
     await expect(
       generateWeeklyHomeworkWithUsage({ yearLevel: 5, schoolDays }),
     ).rejects.toThrow("Claude returned no content.");
+  });
+
+  it("reports the output token limit even when truncated content looks like valid JSON", async () => {
+    process.env.CLAUDE_MAX_TOKENS = "5000";
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse({ ...successfulClaudeBody("[]"), stop_reason: "max_tokens" }),
+    );
+
+    await expect(
+      generateWeeklyHomeworkWithUsage({ yearLevel: 10, schoolDays }),
+    ).rejects.toThrow("Claude response for Year 10 reached the 5000 output token limit. Increase CLAUDE_MAX_TOKENS and retry.");
   });
 
   it("rejects a response without a JSON array", async () => {

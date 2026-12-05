@@ -100,10 +100,10 @@ function createParseErrorContext(payload: string, parseError: Error) {
 }
 
 function getMaxTokens() {
-  const raw = process.env.CLAUDE_MAX_TOKENS || process.env.MAX_TOKENS || "6500";
+  const raw = process.env.CLAUDE_MAX_TOKENS || process.env.MAX_TOKENS || "12000";
   const parsed = Number.parseInt(String(raw).trim(), 10);
   if (Number.isNaN(parsed) || parsed <= 0) {
-    return 6500;
+    return 12000;
   }
   return parsed;
 }
@@ -394,6 +394,18 @@ export async function generateWeeklyHomeworkWithUsage({
     billedInputEstimate,
     textLength: text.length,
   });
+
+  if (data.stop_reason === "max_tokens") {
+    console.error("[homeworkGeneration] Claude response reached output token limit", {
+      yearLevel: normalizedYearLevel,
+      model,
+      maxTokens,
+      outputTokens,
+    });
+    throw new Error(
+      `Claude response for Year ${normalizedYearLevel} reached the ${maxTokens} output token limit. Increase CLAUDE_MAX_TOKENS and retry.`,
+    );
+  }
 
   if (!text) {
     console.error("[homeworkGeneration] Claude returned empty content", {
