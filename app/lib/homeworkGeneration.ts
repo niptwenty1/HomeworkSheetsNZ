@@ -165,7 +165,7 @@ function buildWritingWordCountGuidance(yearLevel: string) {
   return "100-150 words";
 }
 
-function buildBaseInstructionBlock(writingWordCountRange: string) {
+function buildBaseInstructionBlock(writingWordCountRange: string, exampleDate: string) {
   return `PROMPT VERSION
 HW_PROMPT_V1
 
@@ -193,7 +193,7 @@ OUTPUT SCHEMA (EXACT)
 Return a JSON array with one object per listed school day, in the same order.
 Each object must match this structure exactly:
 {
-  "date": "Monday 1 April 2026",
+  "date": "${exampleDate}",
   "maths": {
     "topic": "Topic name",
     "instructions": "Brief instructions for students",
@@ -275,7 +275,7 @@ export async function generateWeeklyHomeworkWithUsage({
   const recentTopicsSummary = buildRecentTopicsSummary(topics);
   void students;
 
-  const baseInstructionBlock = buildBaseInstructionBlock(writingWordCountRange);
+  const baseInstructionBlock = buildBaseInstructionBlock(writingWordCountRange, schoolDays[0]?.date || "");
   const yearContextBlock = buildYearContextBlock(normalizedYearLevel, curriculumSection);
   const dynamicRequestBlock = buildDynamicRequestBlock({
     schoolDays,
@@ -465,12 +465,31 @@ export async function generateWeeklyHomeworkWithUsage({
     throw new Error(`Claude returned malformed JSON for Year ${normalizedYearLevel}: ${parseError.message}`);
   }
 
-  if (parsed.length !== schoolDays.length) {
-    console.warn("[homeworkGeneration] Parsed array length does not match school days", {
-      yearLevel: normalizedYearLevel,
-      expected: schoolDays.length,
-      actual: parsed.length,
-    });
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Claude returned an invalid homework array for Year ${normalizedYearLevel}.`);
+  }
+
+  const normalizeDate = (date: string) =>
+    date.trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, "$1").replace(/,/g, "").replace(/\s+/g, " ");
+  const unmatchedDays = new Set(schoolDays);
+  const normalizedEntries = parsed.map((entry) => {
+    const generatedDate = typeof entry?.date === "string" ? entry.date : "";
+    const normalizedDate = normalizeDate(generatedDate);
+    const matchingDay = [...unmatchedDays].find(
+      (day) => normalizeDate(day.date) === normalizedDate || day.dateStr === normalizedDate,
+    );
+    if (!matchingDay) {
+      throw new Error(
+        `Claude returned an unexpected or duplicate date for Year ${normalizedYearLevel}: ${clip(generatedDate, 100) || "(missing)"}. Expected: ${schoolDays.map((day) => day.date).join(", ")}.`,
+      );
+    }
+    unmatchedDays.delete(matchingDay);
+    return { ...entry, date: matchingDay.date };
+  });
+  if (unmatchedDays.size > 0) {
+    throw new Error(
+      `Claude omitted school days for Year ${normalizedYearLevel}: ${[...unmatchedDays].map((day) => day.date).join(", ")}.`,
+    );
   }
 
   console.info("[homeworkGeneration] Claude response parsed", {
@@ -485,7 +504,7 @@ export async function generateWeeklyHomeworkWithUsage({
   });
 
   return {
-    entries: parsed,
+    entries: normalizedEntries,
     usage: {
       inputTokens,
       outputTokens,

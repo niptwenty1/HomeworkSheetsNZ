@@ -115,6 +115,8 @@ describe("generateWeeklyHomeworkWithUsage", () => {
     expect(prompt).toContain("Year level: 5");
     expect(prompt).toContain("Monday 24 August 2026");
     expect(prompt).toContain("Wednesday 26 August 2026");
+    expect(prompt).toContain('"date": "Monday 24 August 2026"');
+    expect(prompt).not.toContain("Monday 1 April 2026");
     expect(prompt).toContain("Fractions: add fractions with related denominators");
     expect(prompt).toContain("Place value");
   });
@@ -151,6 +153,59 @@ describe("generateWeeklyHomeworkWithUsage", () => {
     });
 
     expect(result.entries).toEqual([entry]);
+  });
+
+  it("matches unambiguous date formatting differences and ISO dates", async () => {
+    const entries = [
+      createHomeworkEntry("monday, 24th August 2026"),
+      createHomeworkEntry("2026-08-26"),
+    ];
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse(successfulClaudeBody(JSON.stringify(entries))),
+    );
+
+    const result = await generateWeeklyHomeworkWithUsage({ yearLevel: 1, schoolDays });
+
+    expect(result.entries.map((entry) => entry.date)).toEqual(schoolDays.map((day) => day.date));
+  });
+
+  it("matches an omitted weekday comma against the cron's NZ-formatted date", async () => {
+    const cronDay = { date: "Monday, 7 December 2026", dateStr: "2026-12-07" };
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse(successfulClaudeBody(JSON.stringify([createHomeworkEntry("Monday 7 December 2026")]))),
+    );
+
+    const result = await generateWeeklyHomeworkWithUsage({ yearLevel: 1, schoolDays: [cronDay] });
+
+    expect(result.entries[0].date).toBe(cronDay.date);
+  });
+
+  it("rejects unexpected or repeated dates instead of saving a partial week", async () => {
+    const entries = [createHomeworkEntry(schoolDays[0].date), createHomeworkEntry(schoolDays[0].date)];
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse(successfulClaudeBody(JSON.stringify(entries))),
+    );
+
+    await expect(generateWeeklyHomeworkWithUsage({ yearLevel: 1, schoolDays }))
+      .rejects.toThrow("unexpected or duplicate date for Year 1");
+  });
+
+  it("reports a date outside the requested week", async () => {
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse(successfulClaudeBody(JSON.stringify([createHomeworkEntry("Monday 1 April 2026")]))),
+    );
+
+    await expect(generateWeeklyHomeworkWithUsage({ yearLevel: 1, schoolDays }))
+      .rejects.toThrow("unexpected or duplicate date for Year 1: Monday 1 April 2026");
+  });
+
+  it("reports missing school days instead of saving a partial week", async () => {
+    mockedFetch.mockResolvedValueOnce(
+      claudeResponse(successfulClaudeBody(JSON.stringify([createHomeworkEntry(schoolDays[0].date)]))),
+    );
+
+    await expect(generateWeeklyHomeworkWithUsage({ yearLevel: 1, schoolDays }))
+      .rejects.toThrow("Claude omitted school days for Year 1: Wednesday 26 August 2026.");
   });
 
   it("uses configured model and token settings", async () => {
