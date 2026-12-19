@@ -11,6 +11,7 @@ This README summarizes what changed, how the pieces fit together, the database s
 - Frontend: remains the Next.js app (signup page, public pages).
 - Backend / generation: server-side Claude call now lives in `app/lib/homeworkGeneration.ts` and is triggered by `POST /api/homework/generate-weekly`.
 - Persistence: Supabase now stores students, curriculum, generated homework and send logs.
+- Admin dashboard: the Schools panel groups signups by school, including a separate group for missing school names. Select a school to see its learners, then select a learner for their details.
 - Sending: emails are sent through a provider-agnostic mail layer in `app/lib/email.ts`. Brevo SMTP is the default provider, with Gmail SMTP available as a manual fallback.
 - Cron: Vercel scheduled routes call the server routes to generate and send homework.
  - Resend/Retry: resends are now flagged on the `signups` row (`resend` boolean and optional `resend_date`, `resend_reason`). The resend API marks a student for resend and the processor cron reads `signups` where `resend = true`.

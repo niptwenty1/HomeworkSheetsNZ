@@ -34,32 +34,38 @@ export async function GET() {
   }
 
   const supabase = getSupabaseServerClient();
-  const { data: signups, error } = await supabase
+  const { data: signups, error } = await fetchAllRows((from, to) => supabase
     .from("signups")
-    .select("id, child_name, parent_name, email, parent_email, year_level, days, resend, resend_date, resend_reason, created_at")
-    .order("created_at", { ascending: false });
+    .select("id, child_name, parent_name, email, parent_email, school, year_level, days, resend, resend_date, resend_reason, created_at")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to));
 
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 
-  const studentEmails = (signups || []).map((signup) => signup.email);
-  const [sentEmailsResult, completionsResult] = await Promise.all([
-    studentEmails.length > 0
-      ? fetchAllRows((from, to) =>
-          supabase.from("sent_emails").select("email, date, status").in("email", studentEmails).range(from, to),
-        )
-      : Promise.resolve({ data: [], error: null }),
-    studentEmails.length > 0
-      ? fetchAllRows((from, to) =>
-          supabase.from("completions").select("email, date").in("email", studentEmails).range(from, to),
-        )
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const studentEmails = [...new Set(signups.map((signup) => signup.email))];
+  const emailBatches: string[][] = [];
+  for (let index = 0; index < studentEmails.length; index += 100) {
+    emailBatches.push(studentEmails.slice(index, index + 100));
+  }
+  const activityResults = await Promise.all(emailBatches.map(async (emails) => {
+    const [sentEmails, completions] = await Promise.all([
+      fetchAllRows((from, to) =>
+        supabase.from("sent_emails").select("email, date, status").in("email", emails).range(from, to),
+      ),
+      fetchAllRows((from, to) =>
+        supabase.from("completions").select("email, date").in("email", emails).range(from, to),
+      ),
+    ]);
+    return { sentEmails, completions };
+  }));
 
-  if (sentEmailsResult.error || completionsResult.error) {
+  const activityError = activityResults.find(({ sentEmails, completions }) => sentEmails.error || completions.error);
+  if (activityError) {
     return NextResponse.json(
-      { ok: false, error: sentEmailsResult.error?.message || completionsResult.error?.message },
+      { ok: false, error: activityError.sentEmails.error?.message || activityError.completions.error?.message },
       { status: 500 },
     );
   }
@@ -69,7 +75,7 @@ export async function GET() {
     activityByEmail.set(signup.email, { receivedCount: 0, completedCount: 0, lastReceivedDate: null, lastCompletedDate: null });
   }
 
-  for (const sentEmail of sentEmailsResult.data || []) {
+  for (const sentEmail of activityResults.flatMap((result) => result.sentEmails.data)) {
     const activity = activityByEmail.get(sentEmail.email);
     if (!activity || sentEmail.status?.toLowerCase() === "failed") continue;
     activity.receivedCount += 1;
@@ -78,7 +84,7 @@ export async function GET() {
     }
   }
 
-  for (const completion of completionsResult.data || []) {
+  for (const completion of activityResults.flatMap((result) => result.completions.data)) {
     const activity = activityByEmail.get(completion.email);
     if (!activity) continue;
     activity.completedCount += 1;

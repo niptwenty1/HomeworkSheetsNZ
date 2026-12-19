@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import {
-  ArrowUpRight,
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
   ChevronRight,
@@ -12,10 +12,11 @@ import {
   RefreshCw,
   Search,
   Send,
-  Sparkles,
+  School,
   Users,
   X,
 } from "lucide-react";
+import { groupStudentsBySchool } from "./schools";
 
 type Student = {
   id: number;
@@ -23,6 +24,7 @@ type Student = {
   parent_name: string;
   email: string;
   parent_email: string | null;
+  school: string | null;
   year_level: string;
   days: string | null;
   resend: boolean;
@@ -70,6 +72,7 @@ export default function AdminWorkspace() {
   const [processing, setProcessing] = useState(false);
   const [resendDate, setResendDate] = useState(getTodayDateString);
   const [resendStudentIds, setResendStudentIds] = useState<number[]>([]);
+  const [selectedSchool, setSelectedSchool] = useState<string | null>(null);
 
   useEffect(() => {
     void loadDashboard();
@@ -188,6 +191,8 @@ export default function AdminWorkspace() {
   const completionRate = totalReceived ? Math.round((totalCompleted / totalReceived) * 100) : 0;
   const attentionStudents = students.filter((student) => (student.activity?.receivedCount || 0) > 0 && !student.activity?.lastCompletedDate);
   const needsAttention = attentionStudents.length;
+  const schools = groupStudentsBySchool(students);
+  const school = schools.find((group) => group.key === selectedSchool);
 
   if (!loading && !session) {
     return (
@@ -220,7 +225,7 @@ export default function AdminWorkspace() {
 
         <section className="tactile-panel rounded-[28px] p-6 sm:p-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div><p className="text-sm font-bold text-[#d68972]">Student progress, at a glance</p><h2 className="mt-1 text-3xl font-black sm:text-4xl">Your learning pulse</h2><p className="mt-2 max-w-xl text-sm text-[#6d6255]">Keep an eye on homework delivery, completion, and the learners who could use a follow-up.</p></div>
+            <div><p className="text-sm font-bold text-[#d68972]">Student progress, at a glance</p><h2 className="mt-1 text-3xl font-black sm:text-4xl">Your learning pulse</h2><p className="mt-2 max-w-xl text-sm text-[#6d6255]">Keep an eye on homework delivery, completion, and learners by school.</p></div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="rounded-xl bg-[#fff8eb] px-3 py-2 text-xs font-bold">Homework date <input type="date" value={resendDate} onChange={(event) => setResendDate(event.target.value)} className="ml-2 bg-transparent text-sm outline-none" /></label>
               <button type="button" onClick={() => void processResends()} disabled={processing || resendStudentIds.length === 0} className="tactile-button-mint rounded-2xl bg-[#a9d8d0] px-5 py-3 text-sm font-black disabled:opacity-60"><Send className="mr-2 inline" size={16} />{processing ? "Processing..." : `Process resends${resendStudentIds.length ? ` (${resendStudentIds.length})` : ""}`}</button>
@@ -255,7 +260,30 @@ export default function AdminWorkspace() {
             <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[670px] text-left text-sm"><thead className="border-b border-[#d9cdbd]"><tr className="text-xs uppercase tracking-[0.12em] text-[#6d6255]"><th className="pb-3 pr-3"><input type="checkbox" checked={filteredStudents.length > 0 && filteredStudents.every((student) => resendStudentIds.includes(student.id))} onChange={toggleAllVisibleStudents} aria-label="Select all visible learners for resend" /></th><th className="pb-3 font-bold">Learner</th><th className="pb-3 font-bold">Year</th><th className="pb-3 font-bold">Received</th><th className="pb-3 font-bold">Completed</th><th className="pb-3 font-bold">Last activity</th><th className="pb-3" /></tr></thead><tbody>{loading ? <tr><td colSpan={7} className="py-8 text-center text-[#6d6255]">Loading learners...</td></tr> : filteredStudents.map((student) => { const activity = student.activity; const received = activity?.receivedCount || 0; const completed = activity?.completedCount || 0; return <tr key={student.id} className="border-b border-[#eadfce] last:border-0"><td className="py-4 pr-3"><input type="checkbox" checked={resendStudentIds.includes(student.id)} onChange={() => toggleResendStudent(student.id)} aria-label={`Select ${student.child_name} for resend`} /></td><td className="py-4"><button type="button" onClick={() => void openStudent(student)} className="flex items-center gap-3 text-left"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eea38c]/55 font-black">{student.child_name.charAt(0).toUpperCase()}</span><span><span className="block font-black">{student.child_name}</span><span className="block text-xs text-[#6d6255]">{student.parent_name}</span></span></button></td><td className="py-4 font-bold">{student.year_level}</td><td className="py-4 font-bold">{received}</td><td className="py-4"><span className="font-bold">{completed}</span>{received > 0 && <span className="ml-1 text-xs text-[#6d6255]">({Math.round((completed / received) * 100)}%)</span>}</td><td className="py-4 text-xs text-[#6d6255]">{formatDate(activity?.lastCompletedDate || activity?.lastReceivedDate)}</td><td className="py-4 text-right"><button type="button" onClick={() => void openStudent(student)} className="rounded-lg p-2 text-[#2a2722] hover:bg-[#a9d8d0]/45" aria-label={`Open ${student.child_name}`} title="View learner"><ChevronRight size={18} /></button></td></tr>; })}</tbody></table></div>
           </div>
 
-          <aside className="tactile-panel rounded-[26px] p-5 sm:p-6"><div className="flex items-center justify-between"><div><p className="text-xs font-black uppercase tracking-[0.15em] text-[#d68972]">Follow-up</p><h2 className="mt-1 text-lg font-black">Needs a look</h2></div><Sparkles size={20} className="text-[#d68972]" /></div><div className="mt-5 space-y-3">{students.filter((student) => student.resend || ((student.activity?.receivedCount || 0) > 0 && !student.activity?.lastCompletedDate)).slice(0, 5).map((student) => <button type="button" onClick={() => void openStudent(student)} key={student.id} className="flex w-full items-center justify-between rounded-xl bg-[#fff8eb]/80 p-3 text-left transition hover:-translate-y-0.5"><span><span className="block text-sm font-black">{student.child_name}</span><span className="block text-xs text-[#6d6255]">{student.resend ? "Resend requested" : "No completion recorded"}</span></span><ArrowUpRight size={16} /></button>)}{!loading && needsAttention === 0 && <p className="py-8 text-center text-sm text-[#6d6255]">No learners need a follow-up right now.</p>}</div></aside>
+          <aside className="tactile-panel rounded-[26px] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.15em] text-[#d68972]">Schools</p>
+                <h2 className="mt-1 text-lg font-black">{school?.name || "Learners by school"}</h2>
+                {school && <p className="text-xs text-[#6d6255]">{school.students.length} {school.students.length === 1 ? "learner" : "learners"}</p>}
+              </div>
+              <School size={20} className="shrink-0 text-[#d68972]" />
+            </div>
+            {selectedSchool && <button type="button" onClick={() => setSelectedSchool(null)} className="mt-4 inline-flex items-center gap-1 rounded-lg bg-[#fff8eb] px-3 py-2 text-xs font-bold"><ArrowLeft size={14} /> All schools</button>}
+            <div className="mt-5 max-h-[32rem] space-y-3 overflow-y-auto">
+              {loading ? <p className="py-8 text-center text-sm text-[#6d6255]">Loading schools...</p> : selectedSchool ? (
+                school?.students.length ? school.students.map((student) => (
+                  <button type="button" onClick={() => void openStudent(student)} key={student.id} className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#fff8eb]/80 p-3 text-left transition hover:-translate-y-0.5">
+                    <span><span className="block text-sm font-black">{student.child_name}</span><span className="block text-xs text-[#6d6255]">Year {student.year_level} · {student.parent_name}</span></span><ChevronRight size={16} className="shrink-0" />
+                  </button>
+                )) : <p className="py-8 text-center text-sm text-[#6d6255]">No learners found for this school.</p>
+              ) : schools.length ? schools.map((group) => (
+                <button type="button" onClick={() => setSelectedSchool(group.key)} key={group.key} className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#fff8eb]/80 p-3 text-left transition hover:-translate-y-0.5">
+                  <span><span className="block text-sm font-black">{group.name}</span><span className="block text-xs text-[#6d6255]">{group.students.length} {group.students.length === 1 ? "learner" : "learners"}</span></span><ChevronRight size={16} className="shrink-0" />
+                </button>
+              )) : <p className="py-8 text-center text-sm text-[#6d6255]">No schools found yet.</p>}
+            </div>
+          </aside>
         </section>
       </div>
 
@@ -277,7 +305,30 @@ function StudentPanel({ student, detail, loading, onClose }: { student: Student;
     subject,
     topics: Array.from(new Set((detail?.history || []).flatMap((item) => item.topics.filter((topic) => topic.subject === subject).map((topic) => topic.topic)))),
   }));
-  return <div className="fixed inset-0 z-50 bg-[#2a2722]/25 p-3 sm:p-6"><section className="tactile-panel ml-auto flex h-full w-full max-w-2xl flex-col rounded-[28px] p-5 sm:p-7"><div className="flex items-start justify-between gap-4"><div className="flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eea38c] text-xl font-black">{student.child_name.charAt(0).toUpperCase()}</span><div><p className="text-xs font-bold text-[#d68972]">Year {student.year_level} learner</p><h2 className="text-2xl font-black">{student.child_name}</h2></div></div><button type="button" onClick={onClose} className="rounded-xl bg-[#fff8eb] p-2.5 shadow-tactile" aria-label="Close learner detail" title="Close"><X size={19} /></button></div><div className="mt-5 flex flex-wrap gap-2 text-sm"><span className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8eb] px-3 py-2 font-bold"><Mail size={15} />{student.parent_name}</span><span className="rounded-lg bg-[#fff8eb] px-3 py-2 font-bold">{student.days || "Delivery days not set"}</span></div><div className="mt-6 grid grid-cols-3 gap-3"><SmallMetric label="Received" value={received} /><SmallMetric label="Completed" value={completed} /><SmallMetric label="Progress" value={received ? `${Math.round((completed / received) * 100)}%` : "-"} /></div><div className="mt-7 min-h-0 flex-1 overflow-y-auto"><div className="flex items-center justify-between"><div><p className="text-xs font-black uppercase tracking-[0.15em] text-[#d68972]">Homework history</p><h3 className="mt-1 text-lg font-black">Learning record</h3></div><BookOpen size={20} /></div>{loading ? <p className="py-12 text-center text-sm text-[#6d6255]">Loading homework history...</p> : detail?.history.length ? <div className="mt-4 space-y-4">{subjectTopics.map((group) => group.topics.length ? <div key={group.subject}><p className="text-xs font-black uppercase tracking-[0.12em] text-[#6d6255]">{group.subject}</p><div className="mt-2 flex flex-wrap gap-2">{group.topics.map((topic) => <span key={topic} className="rounded-lg border border-[#d9cdbd] bg-white/55 px-2 py-1 text-xs">{topic}</span>)}</div></div> : null)}{subjectTopics.every((group) => group.topics.length === 0) && <p className="text-xs text-[#6d6255]">Topic snapshot unavailable for these deliveries.</p>}</div> : <p className="py-12 text-center text-sm text-[#6d6255]">No successful homework deliveries recorded yet.</p>}</div></section></div>;
+  return (
+    <div className="fixed inset-0 z-50 bg-[#2a2722]/25 p-3 sm:p-6">
+      <section className="tactile-panel ml-auto flex h-full w-full max-w-2xl flex-col rounded-[28px] p-5 sm:p-7">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eea38c] text-xl font-black">{student.child_name.charAt(0).toUpperCase()}</span><div><p className="text-xs font-bold text-[#d68972]">Year {student.year_level} learner</p><h2 className="text-2xl font-black">{student.child_name}</h2></div></div>
+          <button type="button" onClick={onClose} className="rounded-xl bg-[#fff8eb] p-2.5 shadow-tactile" aria-label="Close learner detail" title="Close"><X size={19} /></button>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8eb] px-3 py-2 font-bold"><Mail size={15} />{student.parent_name}</span>
+          <span className="rounded-lg bg-[#fff8eb] px-3 py-2 font-bold">{student.school?.trim() || "School not provided"}</span>
+          <span className="rounded-lg bg-[#fff8eb] px-3 py-2 font-bold">{student.days || "Delivery days not set"}</span>
+        </div>
+        <div className="mt-3 space-y-1 break-all text-sm text-[#6d6255]">
+          <p>Student email: {student.email}</p>
+          {student.parent_email && <p>Parent email: {student.parent_email}</p>}
+        </div>
+        <div className="mt-6 grid grid-cols-3 gap-3"><SmallMetric label="Received" value={received} /><SmallMetric label="Completed" value={completed} /><SmallMetric label="Progress" value={received ? `${Math.round((completed / received) * 100)}%` : "-"} /></div>
+        <div className="mt-7 min-h-0 flex-1 overflow-y-auto">
+          <div className="flex items-center justify-between"><div><p className="text-xs font-black uppercase tracking-[0.15em] text-[#d68972]">Homework history</p><h3 className="mt-1 text-lg font-black">Learning record</h3></div><BookOpen size={20} /></div>
+          {loading ? <p className="py-12 text-center text-sm text-[#6d6255]">Loading homework history...</p> : detail?.history.length ? <div className="mt-4 space-y-4">{subjectTopics.map((group) => group.topics.length ? <div key={group.subject}><p className="text-xs font-black uppercase tracking-[0.12em] text-[#6d6255]">{group.subject}</p><div className="mt-2 flex flex-wrap gap-2">{group.topics.map((topic) => <span key={topic} className="rounded-lg border border-[#d9cdbd] bg-white/55 px-2 py-1 text-xs">{topic}</span>)}</div></div> : null)}{subjectTopics.every((group) => group.topics.length === 0) && <p className="text-xs text-[#6d6255]">Topic snapshot unavailable for these deliveries.</p>}</div> : <p className="py-12 text-center text-sm text-[#6d6255]">No successful homework deliveries recorded yet.</p>}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function SmallMetric({ label, value }: { label: string; value: string | number }) { return <div className="rounded-2xl bg-[#fff8eb] p-3"><p className="text-xl font-black">{value}</p><p className="mt-1 text-xs font-bold text-[#6d6255]">{label}</p></div>; }
