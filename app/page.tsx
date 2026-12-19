@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { FormEvent, useEffect, useId, useState } from "react";
+import SchoolSelector from "./components/SchoolSelector";
 import {
   ArrowRight,
   BookOpenText,
@@ -13,7 +14,6 @@ import {
   Mail,
   Minus,
   PencilLine,
-  School,
   Sparkles,
   UserRound,
 } from "lucide-react";
@@ -38,7 +38,6 @@ function HomeworkSignupForm() {
   const yearLevelId = useId();
   const emailId = useId();
   const parentEmailId = useId();
-  const schoolId = useId();
   const referrerNameId = useId();
   const [parentName, setParentName] = useState("");
   const [childName, setChildName] = useState("");
@@ -46,6 +45,7 @@ function HomeworkSignupForm() {
   const [email, setEmail] = useState("");
   const [parentEmail, setParentEmail] = useState("");
   const [school, setSchool] = useState("");
+  const [schoolResetKey, setSchoolResetKey] = useState(0);
   const [referrerName, setReferrerName] = useState("");
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -104,7 +104,7 @@ function HomeworkSignupForm() {
 
     if (!cleanSchool) {
       setSubmitted(false);
-      setError("Enter your child's school.");
+      setError("Choose your child's school, or select Other / homeschool and enter a name.");
       return;
     }
 
@@ -150,6 +150,7 @@ function HomeworkSignupForm() {
       setEmail("");
       setParentEmail("");
       setSchool("");
+      setSchoolResetKey((current) => current + 1);
       setReferrerName("");
       setSubmitted(true);
       setShowSuccessDialog(true);
@@ -221,33 +222,7 @@ function HomeworkSignupForm() {
           </div>
         </div>
       </div>
-      <div>
-        <label
-          htmlFor={schoolId}
-          className="mb-2 block text-sm font-black text-[#6d6255]"
-        >
-          Child&apos;s school <span className="text-[#d11a2a]">*</span>
-        </label>
-        <div className="soft-inset rounded-[1.35rem] bg-[#fffaf0]/82 p-2">
-          <div className="flex min-h-14 items-center gap-2 rounded-[1rem] bg-white/72 px-4">
-            <School className="h-5 w-5 flex-none text-[#8d7c6b]" />
-            <input
-              id={schoolId}
-              type="text"
-              value={school}
-              onChange={(event) => {
-                setSchool(event.target.value);
-                if (error) {
-                  setError("");
-                }
-              }}
-              placeholder="Child's school"
-              className="min-w-0 flex-1 bg-transparent py-4 text-base font-medium text-[#2a2722] outline-none placeholder:text-[#9c8e7d]"
-              autoComplete="organization"
-            />
-          </div>
-        </div>
-      </div>
+      <SchoolSelector key={schoolResetKey} onChange={(value) => { setSchool(value); if (error) setError(""); }} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label

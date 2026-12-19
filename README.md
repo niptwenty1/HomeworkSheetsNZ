@@ -9,6 +9,7 @@ This README summarizes what changed, how the pieces fit together, the database s
 ## High-level overview
 
 - Frontend: remains the Next.js app (signup page, public pages).
+- School selection: a searchable signup field reads open schools from Supabase; users can choose Other / homeschool. The list comes from the [Ministry of Education Schools Directory](https://www.educationcounts.govt.nz/directories/list-of-nz-schools) via [data.govt.nz](https://catalogue.data.govt.nz/dataset/directory-of-educational-institutions), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Backend / generation: server-side Claude call now lives in `app/lib/homeworkGeneration.ts` and is triggered by `POST /api/homework/generate-weekly`.
 - Persistence: Supabase now stores students, curriculum, generated homework and send logs.
 - Admin dashboard: the Schools panel groups signups by school, including a separate group for missing school names. Select a school to see its learners, then select a learner for their details.
@@ -178,6 +179,7 @@ Note: The `send-homework` route already checks the day-of-week (Mon/Wed/Fri) and
 
 ## Testing & safety
 
+- Before deploying school selection, apply `db/migrations/2026-12-19-add-nz-schools.sql` in the intended Supabase project. Then populate or refresh the list with `node --env-file=.env scripts/update-schools.mjs` (Node 20.6 or later); `.env` must contain that project's `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The script replaces the list atomically with current open schools; run it again to refresh the list. Never expose the service-role key to the browser.
 - Apply `db/migrations/2026-08-26-add-school-and-parent-email-verification.sql` to add the school and parent email verification columns.
 - Parent verification links are single-use and valid for 7 days. Homework sending filters signups to rows with a non-null `parent_email_verified_at`.
 - Verification is currently shared across signups using the same normalized parent email: a verified parent email skips verification for later students, and one valid pending link verifies all pending signups for that parent email.

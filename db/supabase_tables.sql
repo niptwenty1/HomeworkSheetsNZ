@@ -1,5 +1,13 @@
 -- Supabase / Postgres table definitions for HomeWorksheets
 
+create table if not exists nz_schools (
+  id bigint primary key,
+  name text not null check (length(trim(name)) > 0),
+  city text not null default ''
+);
+alter table nz_schools enable row level security;
+grant select, insert, update, delete on nz_schools to service_role;
+
 create table if not exists signups (
   id bigint generated always as identity primary key,
   child_name text not null,
