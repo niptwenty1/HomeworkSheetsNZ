@@ -109,7 +109,7 @@ describe("POST /api/cron/send-homework", () => {
       },
     ]);
 
-    await POST(mondayRequest());
+    const response = await POST(mondayRequest());
 
     expect(mockedSendEmail).toHaveBeenCalledTimes(1);
     expect(mockedSendEmail).toHaveBeenCalledWith(
@@ -118,6 +118,10 @@ describe("POST /api/cron/send-homework", () => {
     expect(mockedLogSentEmail).toHaveBeenCalledWith(
       expect.objectContaining({ status: "sent", date: "2026-08-24" }),
     );
+    const result = await response.json();
+    expect(result).toMatchObject({ count: 1, sent: 1, failed: 0 });
+    expect(JSON.stringify(result)).not.toContain("student@example.com");
+    expect(result).not.toHaveProperty("sends");
   });
 
   it("does not send when Monday is not listed", async () => {

@@ -54,7 +54,7 @@ describe("getStudentById", () => {
 
     expect(student?.child_name).toBe("Selected Student");
     expect(from).toHaveBeenCalledWith("signups");
-    expect(select).toHaveBeenCalledWith("child_name, email, year_level, days");
+    expect(select).toHaveBeenCalledWith("child_name, email, year_level, days, parent_email_verified_at");
     expect(eq).toHaveBeenCalledWith("id", 42);
   });
 });

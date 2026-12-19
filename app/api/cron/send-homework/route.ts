@@ -1,24 +1,9 @@
-import { createHash } from "crypto";
 import { NextResponse } from "next/server";
+import { isAuthorizedCronRequest } from "../../../lib/cronAuth";
 import { sendCronSummaryEmail } from "../../../lib/cronSummaryEmail";
 import { buildHomeworkEmailPayload } from "../../../lib/homeworkEmail";
 import { getSupabaseHomeworkForDate, getSupabaseStudents, logSentEmail } from "../../../lib/supabaseHomeworkData";
 import { sendHomeworkEmail } from "../../../lib/email";
-
-function verifySecretHeader(headerValue: string | null, secret: string) {
-  if (!headerValue) return false;
-  const headerBuffer = Buffer.from(headerValue, "utf8");
-  const secretBuffer = Buffer.from(secret, "utf8");
-  if (headerBuffer.length !== secretBuffer.length) return false;
-
-  try {
-    const headerHash = createHash("sha256").update(headerBuffer).digest("hex");
-    const secretHash = createHash("sha256").update(secretBuffer).digest("hex");
-    return headerHash === secretHash;
-  } catch {
-    return false;
-  }
-}
 
 function getDateString(date: Date) {
   return date.toISOString().slice(0, 10);
@@ -50,22 +35,8 @@ function isHomeworkDay(dayName: string) {
   return dayName === "Monday" || dayName === "Wednesday" || dayName === "Friday";
 }
 
-function isAuthorized(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  const headerSecret = request.headers.get("x-cron-secret");
-  const vercelCronHeader = request.headers.get("x-vercel-cron");
-  const vercelCronSchedule = request.headers.get("x-vercel-cron-schedule");
-  const userAgent = request.headers.get("user-agent") || "";
-
-  if (vercelCronHeader === "1" || Boolean(vercelCronSchedule) || userAgent.includes("vercel-cron/1.0")) {
-    return true;
-  }
-
-  return Boolean(cronSecret && verifySecretHeader(headerSecret, cronSecret));
-}
-
 async function handleRequest(request: Request) {
-  if (!isAuthorized(request)) {
+  if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
@@ -112,7 +83,6 @@ async function handleRequest(request: Request) {
       day: dayName,
       reason: "No homework is scheduled on this day",
       count: 0,
-      sends: [],
     });
   }
 
@@ -149,7 +119,6 @@ async function handleRequest(request: Request) {
       day: dayName,
       reason: "No homework entries were found for the requested date",
       count: 0,
-      sends: [],
     });
   }
 
@@ -298,7 +267,8 @@ async function handleRequest(request: Request) {
     date: targetDate,
     day: dayName,
     count: preparedSends.length,
-    sends: preparedSends,
+    sent: sentCount,
+    failed: failedCount + errorCount,
   });
 }
 

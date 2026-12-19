@@ -101,7 +101,7 @@ export async function getStudentById(id: number) {
   const supabase = getSupabaseServerClient();
   const { data, error } = await supabase
     .from("signups")
-    .select("child_name, email, year_level, days")
+    .select("child_name, email, year_level, days, parent_email_verified_at")
     .eq("id", id)
     .limit(1)
     .maybeSingle();

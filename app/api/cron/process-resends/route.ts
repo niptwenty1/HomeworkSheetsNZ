@@ -1,23 +1,12 @@
 import { NextResponse } from "next/server";
+import { isAuthorizedCronRequest } from "../../../lib/cronAuth";
 import { getStudentsMarkedForResend, getStudentById, getSupabaseHomeworkForDate, clearResendFlagById, logSentEmail } from "../../../lib/supabaseHomeworkData";
 import { buildHomeworkEmailPayload } from "../../../lib/homeworkEmail";
 import sendHomeworkEmail from "../../../lib/email";
 import { sendCronSummaryEmail } from "../../../lib/cronSummaryEmail";
 
-function verifySecretHeader(headerValue: string | null, secret: string) {
-  if (!headerValue) return false;
-  try {
-    return headerValue === secret;
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  const headerSecret = request.headers.get("x-cron-secret");
-
-  if (!cronSecret || !verifySecretHeader(headerSecret, cronSecret)) {
+  if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
@@ -30,6 +19,12 @@ export async function POST(request: Request) {
       if (!student) {
         await clearResendFlagById(Number(req.id));
         results.push({ id: Number(req.id), email: String(req.email || ""), status: "student-not-found" });
+        continue;
+      }
+
+      if (!student.parent_email_verified_at) {
+        await clearResendFlagById(Number(req.id));
+        results.push({ id: Number(req.id), email: String(req.email || ""), status: "parent-email-unverified" });
         continue;
       }
 

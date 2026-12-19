@@ -25,6 +25,12 @@ export async function POST() {
         continue;
       }
 
+      if (!student.parent_email_verified_at) {
+        await clearResendFlagById(Number(req.id));
+        results.push({ id: Number(req.id), email: String(req.email || ""), status: "parent-email-unverified" });
+        continue;
+      }
+
       const date = req.resend_date || null;
       const homeworkRows = date ? await getSupabaseHomeworkForDate(String(date)) : [];
       const homework = homeworkRows.find((h) => String(h.year_level) === String(student.year_level));

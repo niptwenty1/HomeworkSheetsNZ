@@ -67,8 +67,8 @@ Set the following in your deployment environment and in `.env` for local testing
 - `TELEGRAM_BOT_TOKEN` — Telegram bot token from BotFather
 - `TELEGRAM_CHAT_ID` — single Telegram chat/group ID for notifications
 - `TELEGRAM_CHAT_IDS` — optional comma-separated list of chat/group IDs (overrides `TELEGRAM_CHAT_ID`)
-- `CRON_SECRET` — secret used by cron routes to authorize Vercel scheduled calls
-- `HOMEWORK_SIGNUP_SECRET` — existing secret used for protected teacher actions (also used for enqueueing resends)
+- `CRON_SECRET` — strong, random secret required by cron routes. Set it in Vercel's Production environment and redeploy; Vercel sends it as a bearer token. Without it scheduled jobs return 401.
+- `HOMEWORK_SIGNUP_SECRET` — existing secret used for signup actions; it does not authorize resends
 - `COMPLETE_SECRET_KEY` — secret used to sign completion links (used by `app/api/register-completion/route.ts`)
 - `COMPLETION_WEB_APP_URL` — base URL students are redirected to when they click the completion link
 - `CLAUDE_API_KEY` (or `ANTHROPIC_API_KEY`) — Claude / Anthropic API key
@@ -81,7 +81,7 @@ Set the following in your deployment environment and in `.env` for local testing
 
 ## API routes & usage
 
-All routes expect JSON where applicable and are protected with the appropriate secret (see examples).
+Routes expect JSON where applicable and require the credentials described below.
 
 - `POST /api/homework/generate-weekly`
   - Purpose: Generate a week's homework for a `yearLevel` and store it in Supabase.
@@ -97,14 +97,14 @@ All routes expect JSON where applicable and are protected with the appropriate s
   - Efficiency: pre-checks existing `homework_entries` and only calls Claude for missing year/date rows.
   - Usage logging: writes one record per year-level run to `claude_usage_logs`.
   - Optional query example: `?referenceDate=2026-07-04`
-  - Headers: `x-cron-secret: <CRON_SECRET>` or `x-vercel-cron: 1`
+  - Headers: `Authorization: Bearer <CRON_SECRET>` (sent automatically by Vercel) or `x-cron-secret: <CRON_SECRET>` for manual calls.
   - Response: `{ ok: true, referenceDate: "YYYY-MM-DD", generatedTotal: <rows written>, results: [...] }`
 
-- `POST /api/cron/send-homework`
+- `GET or POST /api/cron/send-homework`
   - Purpose: Send today's homework to all eligible students (reads `signups` and `homework_entries`).
   - Payload: optional `{ "date": "2026-07-03" }` to run for a specific date.
-  - Headers: `x-cron-secret: <CRON_SECRET>`
-  - Response: summary of prepared/sent emails, e.g. `{ ok: true, date: "2026-07-03", count: 12, sends: [...] }`
+  - Headers: `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret: <CRON_SECRET>`.
+  - Response: aggregate summary, e.g. `{ ok: true, date: "2026-07-03", count: 12, sent: 12, failed: 0 }`.
 
 -- `POST /api/homework/resend`
   - Purpose: Flag one or more students for a resend (sets `signups.resend = true`) so the processor cron will resend the homework.
@@ -118,12 +118,13 @@ All routes expect JSON where applicable and are protected with the appropriate s
     ```json
     { "email": "family@example.com, other@example.com", "date": "2026-07-01", "reason": "bounced" }
     ```
-  - Headers: `x-homework-signup-key: <HOMEWORK_SIGNUP_SECRET>` (or `x-cron-secret` depending on your configuration)
+  - Requires an authenticated admin session; public signup keys and cron secrets do not authorize this route.
   - Response: `{ ok: true, count: <n>, emails: [...] }` on success
 
 -- `POST /api/cron/process-resends`
   - Purpose: Process students flagged with `resend = true` in `signups`, perform sends, log results, and clear the flag.
-  - Headers: `x-cron-secret: <CRON_SECRET>`
+  - Headers: `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret: <CRON_SECRET>`.
+  - Resends are sent only when the parent email is verified; unverified requests are cleared and reported as `parent-email-unverified`.
   - Response: `{ ok: true, processed: <n>, results: [...] }`
 
 ---
@@ -157,13 +158,7 @@ curl -X POST https://<your-deploy>/api/cron/send-homework \
   -d '{}'   # optional {"date":"YYYY-MM-DD"}
 ```
 
-- Enqueue a resend request:
-```bash
-curl -X POST https://<your-deploy>/api/homework/resend \
-  -H "x-homework-signup-key: <HOMEWORK_SIGNUP_SECRET>" \
-  -H "Content-Type: application/json" \
-  -d '{"emails":["family@example.com","other@example.com"],"date":"2026-07-01","reason":"bounced"}'
-```
+- Enqueue and process a resend through the signed-in admin dashboard.
 
 - Process resends (run manually or from cron):
 ```bash
@@ -174,12 +169,7 @@ curl -X POST https://<your-deploy>/api/cron/process-resends -H "x-cron-secret: <
 
 ## Suggested Vercel cron jobs
 
-Create scheduled jobs in Vercel (or any scheduler) to run these endpoints:
-
-- `POST /api/homework/generate-weekly` — Weekly, Sunday 20:00 (generate next week's homework)
-- `POST /api/cron/generate-weekly` — Weekly, Sunday 20:00 (generate full-week homework for years 1-10)
-- `POST /api/cron/send-homework` — Daily, 07:00 (send homework on allowed days; route will skip non-homework days)
-- `POST /api/cron/process-resends` — Every 15 minutes or hourly to process students flagged for resend (`signups.resend = true`)
+The schedules in `vercel.json` invoke `GET /api/cron/generate-weekly` and `GET /api/cron/send-homework`. Set `CRON_SECRET` in Vercel before deploying and check the first job logs for successful responses. A separate scheduler for `POST /api/cron/process-resends` must send the secret itself; Vercel cron jobs invoke GET requests.
 
 Note: The `send-homework` route already checks the day-of-week (Mon/Wed/Fri) and student `days` list before sending.
 

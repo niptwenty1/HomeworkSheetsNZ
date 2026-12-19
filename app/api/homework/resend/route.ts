@@ -1,14 +1,7 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth/next";
+import { authOptions, isAdminEmail } from "../../../lib/adminAuth";
 import { flagStudentForResend } from "../../../lib/supabaseHomeworkData";
-
-function verifySecretHeader(headerValue: string | null, secret: string) {
-  if (!headerValue) return false;
-  try {
-    return headerValue === secret;
-  } catch {
-    return false;
-  }
-}
 
 function normalizeEmailList(input: unknown): string[] {
   if (typeof input === "string") {
@@ -29,10 +22,8 @@ function normalizeEmailList(input: unknown): string[] {
 }
 
 export async function POST(request: Request) {
-  const teacherSecret = process.env.HOMEWORK_SIGNUP_SECRET || process.env.CRON_SECRET;
-  const headerSecret = request.headers.get("x-homework-signup-key") || request.headers.get("x-cron-secret");
-
-  if (!teacherSecret || !verifySecretHeader(headerSecret, teacherSecret)) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email || !isAdminEmail(session.user.email)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
